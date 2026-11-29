@@ -38,7 +38,7 @@ fi
 _main() {
 
 # ── Constants ────────────────────────────────────────────────────────────────
-INSTALLER_VERSION="0.0.235"
+INSTALLER_VERSION="0.0.236"
 # sha256 of docker/timescaledb/Dockerfile at this release, stamped by
 # build-installer.sh. The release's database image carries it as its
 # com.llap.database-image.content-id label (docs/operations/database-image.md).
@@ -9078,6 +9078,37 @@ deploy_pull_images() {
     info "Docker images pulled"
 }
 
+# The backup and licensing-export services share a receipt image. Inspect the
+# service mapping, not just config --images: a foreign exporter would otherwise
+# disappear from a count restricted to the authorized repository. Also reject
+# any other consumer of that repository if its digest or tag differs.
+installer_verify_rendered_backup_image() {
+    local expected="$1" rows
+    # Compose JSON contains interpolated credentials; extract only service names
+    # and image references on the pipe, never print or store the full model.
+    rows=$(set -o pipefail; installer_run_live_compose config --format json 2>>"$LOG_FILE" |
+        jq -ce --arg repo "${expected%@*}" '
+            # Fold only the registry host when deciding membership. Keep the
+            # original ref for the byte-exact receipt check and diagnostics.
+            def membership_key: split("/") | .[0] |= ascii_downcase | join("/");
+            ($repo | membership_key) as $key |
+            .services | objects | to_entries |
+            map({name:.key, image:(.value.image // "<absent>")}) |
+            map(select(.name == "backup" or .name == "licensing-export" or
+                (.image | membership_key | . == $key or startswith($key+":") or startswith($key+"@"))))
+        ') || die "Could not render receipt-authorized backup service image references."
+    if ! jq -e --arg expected "$expected" '
+            any(.[]; .name == "backup") and all(.[]; .image == $expected)
+        ' <<< "$rows" >/dev/null; then
+        local actual
+        actual=$(jq -r '
+            (if any(.[]; .name == "backup") then . else . + [{name:"backup",image:"<absent>"}] end) |
+            map(.name + "=" + (.image | @json)) | join(", ")
+        ' <<< "$rows")
+        die "Compose did not render the exact receipt-authorized backup image. Expected ${expected}; rendered: ${actual}."
+    fi
+}
+
 deploy_verify_locked_images() {
     [[ "$RELEASE_IMAGE_LOCK_ACTIVE" == "true" ]] || return 0
     local rendered_images image_name image_ref image_repository source_sha version
@@ -9102,11 +9133,15 @@ deploy_verify_locked_images() {
                 image_ref="$RELEASE_DATABASE_IMAGE"
                 ;;
         esac
-        [[ "$(grep -Ec \
-                "^ghcr\\.io/llm-api-proxy/${image_repository}([@:])" \
-                <<< "$rendered_images")" -eq 1 \
-            && "$(grep -Fxc "$image_ref" <<< "$rendered_images")" -eq 1 ]] \
-            || die "Compose did not render the exact receipt-authorized ${image_name} image."
+        if [[ "$image_name" == backup ]]; then
+            installer_verify_rendered_backup_image "$image_ref"
+        else
+            [[ "$(grep -Ec \
+                    "^ghcr\\.io/llm-api-proxy/${image_repository}([@:])" \
+                    <<< "$rendered_images")" -eq 1 \
+                && "$(grep -Fxc "$image_ref" <<< "$rendered_images")" -eq 1 ]] \
+                || die "Compose did not render the exact receipt-authorized ${image_name} image."
+        fi
         installer_docker image inspect "$image_ref" >/dev/null 2>&1 \
             || die "Receipt-authorized ${image_name} image was not pulled."
         repo_digests="$(
