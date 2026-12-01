@@ -38,7 +38,7 @@ fi
 _main() {
 
 # ── Constants ────────────────────────────────────────────────────────────────
-INSTALLER_VERSION="0.0.238"
+INSTALLER_VERSION="0.0.239"
 # sha256 of docker/timescaledb/Dockerfile at this release, stamped by
 # build-installer.sh. The release's database image carries it as its
 # com.llap.database-image.content-id label (docs/operations/database-image.md).
@@ -6758,13 +6758,18 @@ deploy_protect_existing_managed_tree() {
         fi
     done
 
+    # ${INSTALL_DIR}/data is the installer-private root 0700 parent of the
+    # licensing bind (installer_snapshot_licensing_bind_is_private), created
+    # by installer_install_private_directories; data/licensing is 65532 0700.
+    # Neither is re-hardened to the managed 0750 here. The symlink scans below
+    # deliberately still cover data.
     # Assign every directory entry to the platform's managed deployment owner
     # without touching regular-file inodes (which may be active bind mounts).
     # Apply each directory immediately before find descends into it; batching
     # would leave a service-owned descendant creation window during traversal.
     # Symlinks are never followed.
     if ! $SUDO /usr/bin/find -P "${INSTALL_DIR}" \
-        "${recovery_prune[@]}" '(' -path "${INSTALL_DIR}/data/licensing" -prune ')' -o -type d \
+        "${recovery_prune[@]}" '(' -path "${INSTALL_DIR}/data" -prune ')' -o -type d \
         -exec chown "${managed_uid}:${managed_group}" {} \; \
         -exec chmod u=rwx,g=rx,o= {} \;; then
         return 1
@@ -6774,7 +6779,7 @@ deploy_protect_existing_managed_tree() {
     # directory after the mutation pass and capture both pipeline statuses.
     {
         $SUDO /usr/bin/find -P "${INSTALL_DIR}" \
-            "${recovery_prune[@]}" '(' -path "${INSTALL_DIR}/data/licensing" -prune ')' -o -type d -print0 \
+            "${recovery_prune[@]}" '(' -path "${INSTALL_DIR}/data" -prune ')' -o -type d -print0 \
             | while IFS= read -r -d '' path; do
                 installer_managed_path_is_safe \
                     "$path" "directory" "750" || exit 1
