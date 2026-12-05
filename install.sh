@@ -38,7 +38,7 @@ fi
 _main() {
 
 # ── Constants ────────────────────────────────────────────────────────────────
-INSTALLER_VERSION="0.0.240"
+INSTALLER_VERSION="0.0.241"
 # sha256 of docker/timescaledb/Dockerfile at this release, stamped by
 # build-installer.sh. The release's database image carries it as its
 # com.llap.database-image.content-id label (docs/operations/database-image.md).
@@ -277,6 +277,9 @@ log() {
 
 info()  { echo "${GREEN}  ✓${RESET} $*"; log "INFO: $*"; }
 warn()  { echo "${YELLOW}  ⚠${RESET} $*"; log "WARN: $*"; }
+# Diagnostic for a validator that must fail closed: logged only (never echoed,
+# never a value), so the failure names its sub-check without widening output.
+installer_diag() { log "DIAG: $*"; }
 fail()  { echo "${RED}  ✗${RESET} $*"; log "FAIL: $*"; }
 step()  { echo "${BOLD}$*${RESET}"; log "STEP: $*"; }
 
@@ -9884,13 +9887,25 @@ database_run_staged_source_compose_model() {
         docker_args+=(-f "${compose_root}/docker/${overlay}")
     done
     if [[ "$found_image_lock" == "false" ]]; then
-        if ! $SUDO test -f "$image_lock_overlay" \
-            || $SUDO test -L "$image_lock_overlay" \
-            || ! installer_source_recovery_image_lock_entries \
-                "$image_lock_overlay" >/dev/null; then
+        if $SUDO test -e "$image_lock_overlay" \
+            || $SUDO test -L "$image_lock_overlay"; then
+            # A lock the wrapper does not name (a receipt-recovery snapshot)
+            # is used only when it is a valid, single, regular lock file.
+            if ! $SUDO test -f "$image_lock_overlay" \
+                || $SUDO test -L "$image_lock_overlay" \
+                || ! installer_source_recovery_image_lock_entries \
+                    "$image_lock_overlay" >/dev/null; then
+                installer_diag "staged source model: the image lock file is not a valid regular lock"
+                return 1
+            fi
+            found_image_lock="true"
+        elif [[ "$include_image_lock" == "false" ]]; then
+            installer_diag "staged source model: a render without the image lock needs the lock overlay, and the snapshot has none"
             return 1
         fi
-        found_image_lock="true"
+        # A first-pass source deploy has no lock yet: the lock is CAPTURED by
+        # the validation that renders this model, so an image-lock render
+        # proceeds without it (as before #2657).
     fi
     if [[ "$include_image_lock" == "true" && "$found_image_lock" == "true" ]]; then
         # Apply captured identities first, then the receipt override last so
@@ -10579,7 +10594,10 @@ database_validate_staged_compose_against_running_stack() {
                 break
             fi
         done
-        [[ "$matched" == true ]] || return 1
+        if [[ "$matched" != true ]]; then
+            installer_diag "staged model: no label set and no CA pin reconciles the rendered proxy and traefik with the running containers"
+            return 1
+        fi
         printf 'Captured source model: accepted the installer-authored forward-proxy CA pin (sha256 %s) written after the source deploy started its containers (#2336).\n' \
             "$late_ca_pin" >> "$LOG_FILE"
     fi
@@ -10813,12 +10831,21 @@ database_bind_recovery_image_lock_to_archive() {
             exit 1
         fi
         if ! installer_recovery_fixed_files_are_authorized \
-                "$staging" "$source_version" "$INSTALL_DIR" \
-            || ! installer_recovery_env_is_authorized \
-                "$staging" "$source_version" true true \
-            || ! database_validate_staged_compose_against_running_stack \
+                "$staging" "$source_version" "$INSTALL_DIR"; then
+            installer_diag "captured source: the fixed files are not authorized"
+            fail "Captured source Compose model does not match the running stack."
+            exit 1
+        fi
+        if ! installer_recovery_env_is_authorized \
+                "$staging" "$source_version" true true; then
+            installer_diag "captured source: the environment is not authorized"
+            fail "Captured source Compose model does not match the running stack."
+            exit 1
+        fi
+        if ! database_validate_staged_compose_against_running_stack \
                 "$staging" "$source_version" "$source_image_staging" \
                 "$INSTALL_DIR"; then
+            installer_diag "captured source: the rendered model does not match the running stack"
             fail "Captured source Compose model does not match the running stack."
             exit 1
         fi
