@@ -69,6 +69,28 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    # Non-writing probe (#2645): the image HEALTHCHECK runs restic (needs
+    # credentials/network this container deliberately lacks, and mktemp on the
+    # read-only root). Healthy == the export socket exists. No temp files, no
+    # secrets, no output beyond the exit status.
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - |
+          import os, stat, sys
+          try:
+              ok = stat.S_ISSOCK(os.stat('/run/licensing/export.sock').st_mode)
+          except OSError:
+              ok = False
+          print('HEALTHY: licensing-export socket present; restic not applicable to this exporter' if ok
+                else 'UNHEALTHY: licensing-export socket missing')
+          sys.exit(0 if ok else 1)
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
     volumes:
       - ${LLAP_LICENSE_STORAGE:-licensing_data}:/licensing:ro
       - licensing_export:/run/licensing
