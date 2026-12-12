@@ -57,12 +57,12 @@
       "effective_from": "2026-09-28T00:00:00Z",
       "input_per_million_usd": "2.000000",
       "output_per_million_usd": "10.000000",
-      "cache_read_per_million_usd": "0.200000",
+      "cache_read_per_million_usd": "0.100000",
       "cache_create_per_million_usd": "2.500000",
       "cache_write_1h_per_million_usd": "4.000000",
       "us_inference_geo_multiplier": "1.1000",
       "web_search_per_request_usd": "0.010000",
-      "notes": "claude-sonnet-5-5 (Claude Sonnet 5.5, claude-cli 2.1.286 picker Sonnet, released 2026-09-28); Anthropic pricing page (platform.claude.com/docs/en/about-claude/pricing, fetched 2026-10-01) and model page (platform.claude.com/docs/en/models/sonnet-5-5/overview): $2 / $10 per MTok, cache read $0.20, 5-minute cache write $2.50, 1-hour cache write $4.00; no fast card; US multiplier 1.1 (Claude 4.6+); hosted web search $10 / 1,000. Dedicated row so the slug no longer prefix-matches claude-sonnet-5. Seeded by migration 0151 for issue #2180."
+      "notes": "claude-sonnet-5-5 (Claude Sonnet 5.5, claude-cli 2.1.286 picker Sonnet, released 2026-09-28); Anthropic pricing page (platform.claude.com/docs/en/about-claude/pricing, fetched 2026-10-01) and model page (platform.claude.com/docs/en/models/sonnet-5-5/overview): $2 / $10 per MTok, cache read $0.10 (0.05x input; corrected from 0.20 by migration 0263, #2706), 5-minute cache write $2.50, 1-hour cache write $4.00; no fast card; US multiplier 1.1 (Claude 4.6+); hosted web search $10 / 1,000. Dedicated row so the slug no longer prefix-matches claude-sonnet-5. Seeded by migration 0151 for issue #2180."
     },
     {
       "provider_type": "anthropic",
