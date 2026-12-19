@@ -1,0 +1,8 @@
+#!/bin/sh
+state=/var/lib/llap-1click
+if [ "$(cat "$state/status" 2>/dev/null)" = ok ]; then
+  cat "$state/welcome.txt"
+else
+  echo 'LLAP not ready. Check cloud-init status and the firewall and consent prerequisites.'
+  echo 'Guide: https://llm-api-proxy.com/docs/digitalocean'
+fi
