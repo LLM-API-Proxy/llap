@@ -125,7 +125,7 @@ services:
       - "traefik.http.services.prometheus-backend.loadbalancer.server.url=http://[::1]:9090"
 
   grafana:
-    image: grafana/grafana:11.6.0
+    image: grafana/grafana:13.3.4@sha256:c6919b5b2ffb5faddc76c9080460a7048ae24b88978458248756841e510121b5
     networks:
       - proxy_net
     ports:

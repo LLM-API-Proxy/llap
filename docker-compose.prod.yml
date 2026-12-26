@@ -785,7 +785,7 @@ services:
 
   # ─── Grafana ──────────────────────────────────────────────────────────────────
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:13.3.4@sha256:c6919b5b2ffb5faddc76c9080460a7048ae24b88978458248756841e510121b5
     restart: unless-stopped
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
@@ -804,7 +804,7 @@ services:
       resources:
         limits:
           cpus: "0.5"
-          memory: 256m
+          memory: 512m  # Grafana 13 needs about 330 MB; at 256m it is killed at start
 
   # ─── Proxy TUI (optional — enable with --profile tui) ────────────────────────
   proxy-tui:
